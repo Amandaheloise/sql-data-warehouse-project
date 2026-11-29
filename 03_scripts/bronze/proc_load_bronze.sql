@@ -1,145 +1,94 @@
 /*
 ===============================================================================
-Stored Procedure: Load Bronze Layer (Source -> Bronze)
+Stored Procedure: Load Bronze Layer (Source -> Stage -> Bronze)
 ===============================================================================
 Script Purpose:
-    This stored procedure loads data into the 'bronze' schema from external CSV files.
+    This stored procedure loads data into the 'bronze' schema from CSV files
+    staged in Snowflake.
     It performs the following actions:
-    - Truncates the bronze tables before loading data.
-    - Uses the `BULK INSERT` command to load data from csv Files to bronze tables.
+    - Creates or ensures the staging area (Stage) if needed before loading data.
+    - Copies/stages CSV files into the staging area and truncates the bronze tables.
+    - Uses the `COPY INTO` command to load data from the staging area into
+      the bronze tables.
 
 Parameters:
     None.
       This stored procedure does not accept any parameters or return any values.
 
 Usage Example:
-    EXEC bronze.load_bronze;
+    CALL bronze.load_bronze();
 
 Note:
-    The BULK INSERT paths point to 'C:\sql\dwh_project\01_datasets\'.
-    Change them to the folder where you saved the datasets.
+    Ensure the CSV files are uploaded to the target Snowflake Stage (e.g.,
+    @bronze.csv_stage) and update the stage/file paths or file format options
+    to match your environment before running.
 ===============================================================================
 */
-CREATE OR ALTER PROCEDURE bronze.load_bronze AS
+
+-- 1. Ensure the right database and schema are selected
+USE DATABASE DATAWAREHOUSE; 
+USE SCHEMA BRONZE;
+
+-- 2. Create the default file format for your CSV files
+CREATE OR REPLACE FILE FORMAT bronze.csv_format
+    TYPE = CSV
+    FIELD_DELIMITER = ','
+    SKIP_HEADER = 1
+    FIELD_OPTIONALLY_ENCLOSED_BY = '"'
+    NULL_IF = ('NULL', 'null', '');
+
+-- 3. Create the internal staging area using this file format
+CREATE OR REPLACE STAGE bronze.csv_stage
+    FILE_FORMAT = bronze.csv_format;
+
+    
+-- 4. Create stored procedure to load Bronze tables from stage
+
+CREATE OR REPLACE PROCEDURE bronze.load_bronze()
+RETURNS VARCHAR
+LANGUAGE SQL
+AS
+$$
 BEGIN
-    DECLARE @start_time DATETIME, @end_time DATETIME, @batch_start_time DATETIME, @batch_end_time DATETIME;
-    BEGIN TRY
-        SET @batch_start_time = GETDATE();
-        PRINT '================================================';
-        PRINT 'Loading Bronze Layer';
-        PRINT '================================================';
+copy into CRM_CUST_INFO
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'cust_info.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        PRINT '------------------------------------------------';
-        PRINT 'Loading CRM Tables';
-        PRINT '------------------------------------------------';
+copy into CRM_PRD_INFO
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'prd_info.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        SET @start_time = GETDATE();
-        PRINT '>> Truncating Table: bronze.crm_cust_info';
-        TRUNCATE TABLE bronze.crm_cust_info;
-        PRINT '>> Inserting Data Into: bronze.crm_cust_info';
-        BULK INSERT bronze.crm_cust_info
-        FROM 'C:\sql\dwh_project\01_datasets\source_crm\cust_info.csv'
-        WITH (
-            FIRSTROW = 2,
-            FIELDTERMINATOR = ',',
-            TABLOCK
-        );
-        SET @end_time = GETDATE();
-        PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
-        PRINT '>> -------------';
+copy into CRM_SALES_DETAILS
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'sales_details.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        SET @start_time = GETDATE();
-        PRINT '>> Truncating Table: bronze.crm_prd_info';
-        TRUNCATE TABLE bronze.crm_prd_info;
+copy into CRM_SALES_DETAILS
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'sales_details.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        PRINT '>> Inserting Data Into: bronze.crm_prd_info';
-        BULK INSERT bronze.crm_prd_info
-        FROM 'C:\sql\dwh_project\01_datasets\source_crm\prd_info.csv'
-        WITH (
-            FIRSTROW = 2,
-            FIELDTERMINATOR = ',',
-            TABLOCK
-        );
-        SET @end_time = GETDATE();
-        PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
-        PRINT '>> -------------';
+copy into ERP_CUST_AZ12
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'CUST_AZ12.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        SET @start_time = GETDATE();
-        PRINT '>> Truncating Table: bronze.crm_sales_details';
-        TRUNCATE TABLE bronze.crm_sales_details;
-        PRINT '>> Inserting Data Into: bronze.crm_sales_details';
-        BULK INSERT bronze.crm_sales_details
-        FROM 'C:\sql\dwh_project\01_datasets\source_crm\sales_details.csv'
-        WITH (
-            FIRSTROW = 2,
-            FIELDTERMINATOR = ',',
-            TABLOCK
-        );
-        SET @end_time = GETDATE();
-        PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
-        PRINT '>> -------------';
+copy into ERP_LOC_A101
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'LOC_A101.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        PRINT '------------------------------------------------';
-        PRINT 'Loading ERP Tables';
-        PRINT '------------------------------------------------';
+copy into ERP_PX_CAT_G1V2
+from @"DATAWAREHOUSE"."BRONZE"."CSV_STAGE"
+files = ( 'PX_CAT_G1V2.csv')
+file_format = ( format_name=bronze.csv_format );
 
-        SET @start_time = GETDATE();
-        PRINT '>> Truncating Table: bronze.erp_loc_a101';
-        TRUNCATE TABLE bronze.erp_loc_a101;
-        PRINT '>> Inserting Data Into: bronze.erp_loc_a101';
-        BULK INSERT bronze.erp_loc_a101
-        FROM 'C:\sql\dwh_project\01_datasets\source_erp\loc_a101.csv'
-        WITH (
-            FIRSTROW = 2,
-            FIELDTERMINATOR = ',',
-            TABLOCK
-        );
-        SET @end_time = GETDATE();
-        PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
-        PRINT '>> -------------';
+RETURN 'Bronze layer loaded successfully.';
+END;
+$$;
 
-        SET @start_time = GETDATE();
-        PRINT '>> Truncating Table: bronze.erp_cust_az12';
-        TRUNCATE TABLE bronze.erp_cust_az12;
-        PRINT '>> Inserting Data Into: bronze.erp_cust_az12';
-        BULK INSERT bronze.erp_cust_az12
-        FROM 'C:\sql\dwh_project\01_datasets\source_erp\cust_az12.csv'
-        WITH (
-            FIRSTROW = 2,
-            FIELDTERMINATOR = ',',
-            TABLOCK
-        );
-        SET @end_time = GETDATE();
-        PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
-        PRINT '>> -------------';
 
-        SET @start_time = GETDATE();
-        PRINT '>> Truncating Table: bronze.erp_px_cat_g1v2';
-        TRUNCATE TABLE bronze.erp_px_cat_g1v2;
-        PRINT '>> Inserting Data Into: bronze.erp_px_cat_g1v2';
-        BULK INSERT bronze.erp_px_cat_g1v2
-        FROM 'C:\sql\dwh_project\01_datasets\source_erp\px_cat_g1v2.csv'
-        WITH (
-            FIRSTROW = 2,
-            FIELDTERMINATOR = ',',
-            TABLOCK
-        );
-        SET @end_time = GETDATE();
-        PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
-        PRINT '>> -------------';
-
-        SET @batch_end_time = GETDATE();
-        PRINT '=========================================='
-        PRINT 'Loading Bronze Layer is Completed';
-        PRINT '   - Total Load Duration: ' + CAST(DATEDIFF(SECOND, @batch_start_time, @batch_end_time) AS NVARCHAR) + ' seconds';
-        PRINT '=========================================='
-    END TRY
-    BEGIN CATCH
-        PRINT '=========================================='
-        PRINT 'ERROR OCCURRED DURING LOADING BRONZE LAYER'
-        PRINT 'Error Message: ' + ERROR_MESSAGE();
-        PRINT 'Error Number: ' + CAST (ERROR_NUMBER() AS NVARCHAR);
-        PRINT 'Error State: ' + CAST (ERROR_STATE() AS NVARCHAR);
-        PRINT '=========================================='
-    END CATCH
-END
+--If you want execute the procedure
+CALL bronze.load_bronze();
