@@ -14,6 +14,9 @@ Script Purpose:
    Criação das tabelas brutas no Snowflake
    -- Em snowflake o comando create or replace já faz o mesma função de deletar e criar a tabela caso ela já esteja no sistema
 ---------------------------------------------------------------------------- */
+USE DATABASE DATAWAREHOUSE; 
+USE SCHEMA BRONZE;
+
 
 CREATE or replace TABLE bronze.crm_cust_info (
     cst_id              INT,
